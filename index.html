@@ -11827,7 +11827,7 @@ window.openWeeklyAddTask = function(weekStart) {
   if (!row) return;
   row.innerHTML = `
     <input type="text" class="dj-task-input" id="wr-new-task" placeholder="New task for this week…"
-      onkeydown="if(event.key==='Enter'){confirmWeeklyAddTask('${weekStart}')}else if(event.key==='Escape'){cancelWeeklyAddTask('${weekStart}')}"
+      onkeydown="if(event.key==='Enter'){event.preventDefault();confirmWeeklyAddTask('${weekStart}',true)}else if(event.key==='Escape'){cancelWeeklyAddTask('${weekStart}')}"
       onblur="confirmWeeklyAddTask('${weekStart}')"
       style="width:100%;padding:0.5rem;border:1px solid var(--accent);border-radius:6px;background:var(--surface2);color:var(--text);outline:none">
   `;
@@ -11838,15 +11838,17 @@ window.openWeeklyAddTask = function(weekStart) {
 };
 
 let _confirmingWeeklyTask = false;
-window.confirmWeeklyAddTask = function(weekStart) {
+window.confirmWeeklyAddTask = function(weekStart, keepOpen) {
   if (_confirmingWeeklyTask) return;
   _confirmingWeeklyTask = true;
   try {
     const inp = document.getElementById('wr-new-task');
     const text = inp ? inp.value.trim() : '';
-    // Tear down the input row BEFORE the array push so a Tab/blur cascade
+    // Enter with text → add-next mode (see confirmAddDailyTask). Otherwise
+    // tear down the input row BEFORE the array push so a Tab/blur cascade
     // can't re-trigger this. Mirrors the Daily-Journal task-add guard.
-    resetWeeklyAddTaskRow(weekStart);
+    if (keepOpen && text) inp.value = '';
+    else resetWeeklyAddTaskRow(weekStart);
     if (!text) return;
     const tasks = getWeeklyTasks(weekStart).slice();
     tasks.push({ id: uid(), text, completed: false, completedAt: null });
@@ -12518,7 +12520,7 @@ window.openAddDailyTask = function() {
   if (!row) return;
   row.innerHTML = `
     <input type="text" class="dj-task-input" id="f-daily-new-task" placeholder="New task…"
-      onkeydown="if(event.key==='Enter'){confirmAddDailyTask()}else if(event.key==='Escape'){cancelAddDailyTask()}"
+      onkeydown="if(event.key==='Enter'){event.preventDefault();confirmAddDailyTask(true)}else if(event.key==='Escape'){cancelAddDailyTask()}"
       onblur="confirmAddDailyTask()"
       style="width:100%;padding:0.5rem;border:1px solid var(--accent);border-radius:6px;background:var(--surface2);color:var(--text);outline:none">
   `;
@@ -12533,8 +12535,14 @@ window.openAddDailyTask = function() {
 // input from DOM also fires blur on it — and in some browsers blur dispatches
 // synchronously while the keydown handler is still mid-flight, double-adding
 // the task. The flag below short-circuits the second call.
+//
+// Add-next mode (2026-12-03, every task list in the app): Enter with text
+// adds the task, clears the SAME input and keeps focus, so the next task can
+// be typed straight away — no second tap on "+ add task". Reusing the input
+// (rather than rebuilding it) keeps the iOS keyboard up. Enter on an empty
+// input, a tap outside (blur), or Escape leaves the mode.
 let _confirmingAddTask = false;
-window.confirmAddDailyTask = function() {
+window.confirmAddDailyTask = function(keepOpen) {
   if (_confirmingAddTask) return;
   _confirmingAddTask = true;
   try {
@@ -12542,8 +12550,10 @@ window.confirmAddDailyTask = function() {
     if (!inp || !dailyDraftEntry) { resetAddDailyTaskRow(); return; }
     const text = inp.value.trim();
     // Tear down the input row FIRST — any blur fired by node removal then sees
-    // a null lookup on the second confirmAddDailyTask call.
-    resetAddDailyTaskRow();
+    // a null lookup on the second confirmAddDailyTask call. In add-next mode
+    // the input stays, so no blur fires.
+    if (keepOpen && text) inp.value = '';
+    else resetAddDailyTaskRow();
     if (!text) return;
     dailyDraftEntry.tasks = dailyDraftEntry.tasks || [];
     dailyDraftEntry.tasks.push({
@@ -12745,7 +12755,7 @@ window.openAddDailyTaskInline = function(date) {
   row.innerHTML = `
     <input type="text" class="dj-task-input" id="f-daily-new-task-i-${date}" placeholder="New task…"
       onclick="event.stopPropagation()"
-      onkeydown="event.stopPropagation();if(event.key==='Enter'){confirmAddDailyTaskInline('${esc(date)}')}else if(event.key==='Escape'){resetInlineAddTaskRowFn('${esc(date)}')}"
+      onkeydown="event.stopPropagation();if(event.key==='Enter'){event.preventDefault();confirmAddDailyTaskInline('${esc(date)}',true)}else if(event.key==='Escape'){resetInlineAddTaskRowFn('${esc(date)}')}"
       onblur="confirmAddDailyTaskInline('${esc(date)}')"
       style="width:100%;padding:0.5rem;border:1px solid var(--accent);border-radius:6px;background:var(--surface2);color:var(--text);outline:none">
   `;
@@ -12757,14 +12767,16 @@ window.openAddDailyTaskInline = function(date) {
 
 window.resetInlineAddTaskRowFn = function(date) { resetInlineAddTaskRow(date); };
 
-window.confirmAddDailyTaskInline = function(date) {
+window.confirmAddDailyTaskInline = function(date, keepOpen) {
   if (_dailyInlineConfirmingAddTask[date]) return;
   _dailyInlineConfirmingAddTask[date] = true;
   try {
     const inp = document.getElementById(`f-daily-new-task-i-${date}`);
     if (!inp) { resetInlineAddTaskRow(date); return; }
     const text = inp.value.trim();
-    resetInlineAddTaskRow(date);
+    // Add-next mode — see confirmAddDailyTask.
+    if (keepOpen && text) inp.value = '';
+    else resetInlineAddTaskRow(date);
     if (!text) return;
     const entry = getDailyJournalFor(date);
     if (!entry) return;
@@ -13874,7 +13886,7 @@ window.openAddCaptureTask = function() {
   if (!row) return;
   row.innerHTML = `
     <input type="text" class="dj-task-input" id="f-cap-new-task" placeholder="New task…"
-      onkeydown="if(event.key==='Enter'){confirmAddCaptureTask()}else if(event.key==='Escape'){cancelAddCaptureTask()}"
+      onkeydown="if(event.key==='Enter'){event.preventDefault();confirmAddCaptureTask(true)}else if(event.key==='Escape'){cancelAddCaptureTask()}"
       onblur="confirmAddCaptureTask()"
       style="width:100%;padding:0.5rem;border:1px solid var(--accent);border-radius:6px;background:var(--surface2);color:var(--text);outline:none">
   `;
@@ -13886,14 +13898,16 @@ window.openAddCaptureTask = function() {
 
 // Same Enter-then-blur double-fire guard as confirmAddDailyTask.
 let _confirmingAddCapTask = false;
-window.confirmAddCaptureTask = function() {
+window.confirmAddCaptureTask = function(keepOpen) {
   if (_confirmingAddCapTask) return;
   _confirmingAddCapTask = true;
   try {
     const inp = document.getElementById('f-cap-new-task');
     if (!inp) { resetAddCaptureTaskRow(); return; }
     const text = inp.value.trim();
-    resetAddCaptureTaskRow();
+    // Add-next mode — see confirmAddDailyTask.
+    if (keepOpen && text) inp.value = '';
+    else resetAddCaptureTaskRow();
     if (!text) return;
     captureFormTasks.push({ id: uid(), text, completed: false, completedAt: null });
     _persistCaptureTasks();
