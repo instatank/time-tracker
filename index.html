@@ -4643,6 +4643,17 @@ select option { background: var(--surface2); }
          Firebase Storage on stop and persist as { id, url, title, … } on the
          capture doc's voiceNotes array. -->
     <div class="field" id="f-cap-voice-field" style="display:none">
+      <!-- Note tasks — same rows as the Daily Journal's TASKS section, but
+           perpetual: nothing carries forward or resets, a struck task stays
+           on the note. Hidden until "Add task" is picked from the attach menu
+           or the note already has tasks. See renderCaptureTasks(). -->
+      <div id="f-cap-tasks-field" class="dj-section" style="display:none">
+        <div class="dj-section-hdr"><label class="dj-section-label">TASKS</label></div>
+        <div class="dj-tasks" id="f-cap-tasks"></div>
+        <div id="f-cap-add-task-row">
+          <button type="button" class="dj-add-task-btn" onclick="openAddCaptureTask()">+ add task</button>
+        </div>
+      </div>
       <div class="voice-list" id="f-cap-voice-list"></div>
       <div class="voice-list" id="f-cap-attach-list"></div>
       <button type="button" class="voice-add-btn" onclick="openAttachMenu('capture')">➕ Add voice, photo or file</button>
@@ -5030,6 +5041,8 @@ Tap a chip or start a line with ✓, &gt;, or * — app parses silently on save.
     <button type="button" class="opt-btn" onclick="pickAttachmentCamera()">📷 &nbsp;Take photo</button>
     <button type="button" class="opt-btn" onclick="pickAttachmentImage()">🖼 &nbsp;Photo library</button>
     <button type="button" class="opt-btn" onclick="pickAttachmentFile()">📎 &nbsp;Attach file</button>
+    <!-- Quick Note only for now (shown by openAttachMenu) — see renderCaptureTasks(). -->
+    <button type="button" class="opt-btn" id="attach-menu-task" style="display:none" onclick="addTaskFromMenu()">☑️ &nbsp;Add task</button>
     <button type="button" class="opt-btn" onclick="closeAttachMenu()">✕ &nbsp;Cancel</button>
   </div>
 </div>
@@ -5524,6 +5537,11 @@ const _voiceAudioCache = new Map(); // url → Audio() instance (resume-friendly
 //   { id, kind, url, storagePath, title, mime, size, ext, createdAt, deletedAt? }
 // kind is 'file' in Phase 1; the discriminator that later carries 'image' etc.
 let captureFormAttachments  = [];
+// Quick Note tasks draft — { id, text, completed, completedAt }[], same shape
+// as a Daily Journal task. `captureTasksShown` is true once the user picks
+// "Add task" from the attach menu (or the note already has tasks).
+let captureFormTasks = [];
+let captureTasksShown = false;
 let sessionFormAttachments  = [];
 let learningFormAttachments = [];
 let dailyFormAttachments    = [];
@@ -6015,7 +6033,7 @@ function renderToday() {
   // empty Quick Note cards inside Captures. They still live as regular
   // captures in the data — Journal continues to display them under Quick
   // Note unchanged.
-  const isVoiceOnlyCap = c => !(c.body || '').trim() && liveVoiceNotes(c.voiceNotes).length > 0;
+  const isVoiceOnlyCap = c => !(c.body || '').trim() && !(c.tasks || []).length && liveVoiceNotes(c.voiceNotes).length > 0;
   const voiceOnlyCaps = caps.filter(isVoiceOnlyCap);
   const todayVoiceItems = voiceOnlyCaps
     .flatMap(c => liveVoiceNotes(c.voiceNotes).map(v => ({ ...v, _capId: c.id, _capTs: c.timestamp })))
@@ -7193,6 +7211,25 @@ function activePreviewAnchor() {
   return '';
 }
 
+// Quick Note tasks on a card — mirrors the Daily Journal card: a "N tasks ·
+// M done" count in the meta row while collapsed, the display-only list once
+// expanded. Ticking happens in the editor, same as the journal.
+function capTaskSummaryHtml(c) {
+  const tasks = c.tasks || [];
+  if (!tasks.length) return '';
+  const done = tasks.filter(t => t.completed).length;
+  return `<span class="cap-time" style="margin-left:0.4rem">${tasks.length} task${tasks.length === 1 ? '' : 's'}${done ? ' · ' + done + ' done' : ''}</span>`;
+}
+function capTasksReadonlyHtml(c) {
+  const tasks = c.tasks || [];
+  if (!tasks.length) return '';
+  return `<div class="dj-tasks-readonly" style="margin-top:0.4rem">${tasks.map(t => `
+    <div class="dj-task-row-readonly">
+      <span class="dj-task-checkbox-display ${t.completed ? 'completed' : ''}">${t.completed ? '✓' : '○'}</span>
+      <span class="dj-task-text ${t.completed ? 'completed' : ''}">${esc(t.text || '')}</span>
+    </div>`).join('')}</div>`;
+}
+
 function renderCapPreview(c) {
   const ct = ctypeById(c.type);
   const delKey = 'cap-' + c.id;
@@ -7227,9 +7264,11 @@ function renderCapPreview(c) {
           <span class="cap-type">${ct.label}</span>
           ${renderTagPills(c.tags)}
           ${!expanded && hasAttach ? `<span class="cap-attach-icon" title="Has attachment">📎</span>` : ''}
+          ${expanded ? '' : capTaskSummaryHtml(c)}
           <span class="cap-time">${fmtTime(c.timestamp)}</span>
         </div>
         ${c.body ? `<div class="cap-body">${capBodyHTML}</div>` : ''}
+        ${expanded ? capTasksReadonlyHtml(c) : ''}
         ${renderVoiceNotesReadonly(c.voiceNotes, 'capture', c.id)}
         ${expanded ? renderAttachmentsReadonly(c.attachments, 'capture', c.id) : ''}
       </div>
@@ -7745,9 +7784,11 @@ function renderCapFull(c) {
         <div class="cap-meta">
           <span>${ct.icon}</span>
           <span class="cap-type">${ct.label}</span>
+          ${expanded ? '' : capTaskSummaryHtml(c)}
           <span class="cap-time">${dateLabel}</span>
         </div>
         ${c.body ? `<div class="cap-body" style="margin-top:0.25rem">${capBodyHTML}</div>` : ''}
+        ${expanded ? capTasksReadonlyHtml(c) : ''}
         ${renderVoiceNotesReadonly(c.voiceNotes, 'capture', c.id)}
         ${renderAttachmentsReadonly(c.attachments, 'capture', c.id)}
         ${renderTagPills(c.tags)}
@@ -12124,6 +12165,9 @@ function openCapture(type = 'note') {
   renderCaptureVoiceList();
   captureFormAttachments = [];
   renderCaptureAttachList();
+  captureFormTasks = [];
+  captureTasksShown = false;
+  renderCaptureTasks();
   // For daily journal mode, prefill from today's entry (if any) or start a draft.
   if (type === 'daily') {
     initDailyJournalEditor(todayStr());
@@ -12161,6 +12205,9 @@ function openCaptureEdit(captureId) {
   renderCaptureVoiceList();
   captureFormAttachments = liveAttachments(c.attachments).map(a => ({ ...a }));
   renderCaptureAttachList();
+  captureFormTasks = (c.tasks || []).map(t => ({ ...t }));
+  captureTasksShown = captureFormTasks.length > 0;
+  renderCaptureTasks();
   editingDailyDate = null;
   dailyDraftEntry = null;
   renderTagPicker('capture');
@@ -12791,7 +12838,7 @@ window.saveCapture = function() {
     return;
   }
   const body = document.getElementById('f-cap-body').value.trim();
-  if (!body && captureFormVoiceNotes.length === 0 && liveAttachments(captureFormAttachments).length === 0) { toast('Capture cannot be empty'); return; }
+  if (!body && captureFormVoiceNotes.length === 0 && liveAttachments(captureFormAttachments).length === 0 && captureFormTasks.length === 0) { toast('Capture cannot be empty'); return; }
   const projectTag = document.getElementById('f-project-tag').value.trim();
   // Auto-add freshly typed project name into the canonical list so we never
   // create stranded "legacy" entries again. Case-insensitive de-dupe via slug.
@@ -12822,6 +12869,7 @@ window.saveCapture = function() {
 
   const voiceNotesSnap = captureFormVoiceNotes.slice();
   const attachmentsSnap = captureFormAttachments.slice();
+  const tasksSnap = captureFormTasks.map(t => ({ ...t }));
   if (editingCaptureId) {
     const idx = captures.findIndex(c => c.id === editingCaptureId);
     if (idx > -1) {
@@ -12833,7 +12881,7 @@ window.saveCapture = function() {
       const finalVoice = [...prevTrashedVoice, ...voiceNotesSnap];
       const prevTrashedAttach = (prev.attachments || []).filter(isTrashed);
       const finalAttach = [...prevTrashedAttach, ...attachmentsSnap];
-      captures[idx] = { ...prev, type: selCapType, body, project_tag: projectTag, tags, voiceNotes: finalVoice, attachments: finalAttach, _synced: false };
+      captures[idx] = { ...prev, type: selCapType, body, project_tag: projectTag, tags, voiceNotes: finalVoice, attachments: finalAttach, tasks: tasksSnap, _synced: false };
       syncCaptureDoc(captures[idx]);
       syncProjectRefsForEntry({
         sourceType: 'journal', sourceId: captures[idx].id, tags, prev: prevTags,
@@ -12843,6 +12891,7 @@ window.saveCapture = function() {
     }
   } else {
     const c = { id: uid(), timestamp: nowISTIso(), type: selCapType, body, project_tag: projectTag, tags, voiceNotes: voiceNotesSnap, attachments: attachmentsSnap, _synced: false };
+    if (tasksSnap.length) c.tasks = tasksSnap;
     captures.push(c);
     syncCaptureDoc(c);
     syncProjectRefsForEntry({
@@ -13776,9 +13825,140 @@ function renderAttachListEditable(listId, draftArr, ctx) {
   el.innerHTML = thumbs + rows + extra;
 }
 
+// ── Quick Note tasks ─────────────────────────────────────────
+// Exactly the Daily Journal task list (same rows, same CSS, same tap-to-edit,
+// same × delete) with one deliberate difference: a note is perpetual, so
+// nothing carries forward, resets or disappears — a struck task just stays
+// struck on the note.
+//
+// Persistence: the rest of a Quick Note is explicit-Save, but a tick that is
+// lost because you closed without Save would be a trap. So on an EXISTING
+// note every task change writes through to the stored capture immediately
+// (like the Daily Journal's autosave). On a brand-new, never-saved note the
+// tasks live in the draft and are committed by Save along with the body.
+function _persistCaptureTasks() {
+  if (!editingCaptureId) return;
+  const idx = captures.findIndex(c => c.id === editingCaptureId);
+  if (idx < 0) return;
+  captures[idx] = { ...captures[idx], tasks: captureFormTasks.map(t => ({ ...t })), _synced: false };
+  saveLocal(SK.CAPTURES, captures);
+  syncCaptureDoc(captures[idx]);
+}
+
+function renderCaptureTasks() {
+  const field = document.getElementById('f-cap-tasks-field');
+  const wrap = document.getElementById('f-cap-tasks');
+  if (!field || !wrap) return;
+  field.style.display = (captureTasksShown || captureFormTasks.length) ? '' : 'none';
+  wrap.innerHTML = captureFormTasks.map(t => `
+    <div class="dj-task-row" data-task-id="${esc(t.id)}">
+      <input type="checkbox" class="dj-task-check" ${t.completed ? 'checked' : ''}
+        onchange="toggleCaptureTask('${esc(t.id)}')">
+      <span class="dj-task-text ${t.completed ? 'completed' : ''}"
+        onclick="editCaptureTask('${esc(t.id)}')">${esc(t.text || '')}</span>
+      <button type="button" class="dj-task-delete" onclick="deleteCaptureTask('${esc(t.id)}')" aria-label="Delete">×</button>
+    </div>
+  `).join('');
+}
+
+window.addTaskFromMenu = function() {
+  closeAttachMenu();
+  noteUse('note-tasks');
+  captureTasksShown = true;
+  renderCaptureTasks();
+  openAddCaptureTask();
+};
+
+window.openAddCaptureTask = function() {
+  const row = document.getElementById('f-cap-add-task-row');
+  if (!row) return;
+  row.innerHTML = `
+    <input type="text" class="dj-task-input" id="f-cap-new-task" placeholder="New task…"
+      onkeydown="if(event.key==='Enter'){confirmAddCaptureTask()}else if(event.key==='Escape'){cancelAddCaptureTask()}"
+      onblur="confirmAddCaptureTask()"
+      style="width:100%;padding:0.5rem;border:1px solid var(--accent);border-radius:6px;background:var(--surface2);color:var(--text);outline:none">
+  `;
+  setTimeout(() => {
+    const inp = document.getElementById('f-cap-new-task');
+    if (inp) inp.focus();
+  }, 0);
+};
+
+// Same Enter-then-blur double-fire guard as confirmAddDailyTask.
+let _confirmingAddCapTask = false;
+window.confirmAddCaptureTask = function() {
+  if (_confirmingAddCapTask) return;
+  _confirmingAddCapTask = true;
+  try {
+    const inp = document.getElementById('f-cap-new-task');
+    if (!inp) { resetAddCaptureTaskRow(); return; }
+    const text = inp.value.trim();
+    resetAddCaptureTaskRow();
+    if (!text) return;
+    captureFormTasks.push({ id: uid(), text, completed: false, completedAt: null });
+    _persistCaptureTasks();
+    renderCaptureTasks();
+  } finally {
+    _confirmingAddCapTask = false;
+  }
+};
+
+window.cancelAddCaptureTask = function() { resetAddCaptureTaskRow(); };
+
+function resetAddCaptureTaskRow() {
+  const row = document.getElementById('f-cap-add-task-row');
+  if (!row) return;
+  row.innerHTML = `<button type="button" class="dj-add-task-btn" onclick="openAddCaptureTask()">+ add task</button>`;
+}
+
+window.toggleCaptureTask = function(taskId) {
+  const t = captureFormTasks.find(x => x.id === taskId);
+  if (!t) return;
+  t.completed = !t.completed;
+  t.completedAt = t.completed ? nowISTIso() : null;
+  _persistCaptureTasks();
+  renderCaptureTasks();
+};
+
+window.editCaptureTask = function(taskId) {
+  const t = captureFormTasks.find(x => x.id === taskId);
+  if (!t) return;
+  const row = document.querySelector(`#f-cap-tasks .dj-task-row[data-task-id="${CSS.escape(taskId)}"]`);
+  const span = row && row.querySelector('.dj-task-text');
+  if (!span) return;
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'dj-task-input';
+  input.value = t.text || '';
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+    else if (e.key === 'Escape') { input.value = t.text || ''; input.blur(); }
+  });
+  input.addEventListener('blur', () => {
+    const next = input.value.trim();
+    if (next && next !== t.text) {
+      t.text = next;
+      _persistCaptureTasks();
+    }
+    renderCaptureTasks();
+  });
+  span.replaceWith(input);
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+};
+
+window.deleteCaptureTask = function(taskId) {
+  captureFormTasks = captureFormTasks.filter(x => x.id !== taskId);
+  _persistCaptureTasks();
+  renderCaptureTasks();
+};
+
 // ── Attach menu + shared file picker ─────────────────────────
 window.openAttachMenu = function(ctx) {
   _attachCtx = ctx;
+  // "Add task" is Quick Note only for now (founder's call, 2026-12-03).
+  const taskRow = document.getElementById('attach-menu-task');
+  if (taskRow) taskRow.style.display = (ctx === 'capture' && selCapType === 'note') ? '' : 'none';
   document.getElementById('attach-menu')?.classList.add('open');
 };
 window.closeAttachMenu = function() {
@@ -14514,7 +14694,8 @@ function renderSearchResults() {
 
   captures.forEach(c => {
     if (isTrashed(c)) return;
-    if (!matchItem(c.tags, [c.body, c.project_tag, (c.tags || []).join(' '), voiceTitles(c), attachTitles(c)])) return;
+    const capTaskText = (c.tasks || []).map(t => t.text || '').join(' ');
+    if (!matchItem(c.tags, [c.body, capTaskText, c.project_tag, (c.tags || []).join(' '), voiceTitles(c), attachTitles(c)])) return;
     matches.push({ kind: 'cap', item: c, sortKey: c.timestamp || '' });
   });
   (dailyJournals || []).forEach(d => {
@@ -15385,6 +15566,9 @@ const USAGE_GROUPS = [
   { title: 'Search', ids: () => [
     { id: 'search',         label: 'Typed a search query' },
     { id: 'search-tagpill', label: 'Tapped a #tag pill' },
+  ] },
+  { title: 'Quick Note', ids: () => [
+    { id: 'note-tasks', label: 'Added a task list to a note' },
   ] },
   { title: 'Daily Focus Task', ids: () => [
     { id: 'dft-strip',   label: 'Tapped the DFT strip' },

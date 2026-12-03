@@ -200,6 +200,7 @@ numbers instead of recall.
 | Navigation | `nav-today` · `nav-journal` · `nav-projects` · `nav-dashboard` |
 | Add picker (+) | `addpick-activity` · `addpick-note` · `addpick-session` |
 | Search | `search` (a typed query) · `search-tagpill` |
+| Quick Note (2026-12-03) | `note-tasks` (picked "Add task" from a Quick Note's attach menu) |
 | Daily Focus Task | `dft-strip` · `dft-resolve` |
 | Reviews | `weekly-review` · `monthly-review` |
 | Trends (2026-09-24) | `trends-week` · `trends-month` · `trends-period-nav` · `trends-read-more` · `trends-insight-drill` · `trends-kpi` · `trends-cat-drill` · `trends-rhythm-day` · `trends-drivers` |

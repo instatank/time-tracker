@@ -105,7 +105,7 @@ Server-side code lives in `api/`:
 State lives in three places, in this order of truth: module-level `let` vars → `localStorage` → Firestore mirror. All localStorage keys are in the `SK` object near the top of the script. Current keys:
 
 - `dayos_blocks_v1` — time blocks: `{ id, date, start_time, duration_min, category, label, note, energy_level, projectTag, tags, voiceNotes?, deletedAt?, _synced }`
-- `dayos_captures_v1` — captures: `{ id, timestamp (IST ISO), type, body, project_tag, tags, voiceNotes?, attachments?, deletedAt?, _synced }`
+- `dayos_captures_v1` — captures: `{ id, timestamp (IST ISO), type, body, project_tag, tags, voiceNotes?, attachments?, tasks?, deletedAt?, _synced }`. `tasks[]` (Quick Note only, added 2026-12-03) reuses the Daily Journal task shape + rows; it's **perpetual** — no carry-forward, struck tasks stay. Offered as **Add task** in the attach menu (`addTaskFromMenu`, gated to `selCapType === 'note'`). On an existing note each task change writes through immediately (`_persistCaptureTasks`); a new note commits tasks with Save.
 - `dayos_daily_journal_v1` — Daily Journal entries (separate collection): `{ id (=date), date, thoughts, reflection, tasks[], entertainmentCap, tags, voiceNotes?, attachments?, deletedAt?, _synced }`
 - `dayos_sessions_v1` — `{ [projectName]: Session[] }` where a Session is `{ id, projectName, date, before, during, after, durationMin, done[], pending[], learned[], tags, voiceNotes?, attachments?, linkedBlockId, createdAt, deletedAt?, _synced }`
 - `dayos_learning_v1` — Learning entries: `{ id, sourceName, sourceType, takeaway, fullNotes, tags, voiceNotes?, attachments?, date, createdAt, deletedAt?, _synced }`

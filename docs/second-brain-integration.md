@@ -33,7 +33,7 @@ app. Nothing in that plan changes this contract.
 | Collection | Doc id | Fields relied on |
 |---|---|---|
 | `blocks` | random | `date` (YYYY-MM-DD), `start_time` (HH:MM), `duration_min`, `category`, `label`, `note`, `energy_level`, `projectTag`, `tags[]`, `voiceNotes[]`, `deletedAt?` |
-| `captures` | random | `timestamp` (IST ISO), `type` (`note`/`daily`/`project` + legacy), `body`, `project_tag`, `tags[]`, `voiceNotes[]`, `attachments[]`, `deletedAt?` |
+| `captures` | random | `timestamp` (IST ISO), `type` (`note`/`daily`/`project` + legacy), `body`, `project_tag`, `tags[]`, `voiceNotes[]`, `attachments[]`, `tasks?[{id, text, completed, completedAt}]` (Quick Note task list, added 2026-12-03 — same shape as `dailyJournal.tasks`, but perpetual: never carried forward or reset; absent on notes without tasks), `deletedAt?` |
 | `dailyJournal` | `YYYY-MM-DD` | `date`, `thoughts`, `reflection`, `tasks[{text, completed}]`, `entertainmentCap`, `tags[]`, `voiceNotes[]`, `attachments[]`, `deletedAt?` |
 | `sessions` | random | `projectName`, `date`, `before`, `during`, `after`, `durationMin`, `done[]`, `pending[]`, `learned[]`, `tags[]`, `deletedAt?` |
 | `learning` | random | `sourceName`, `sourceType`, `takeaway`, `fullNotes`, `tags[]`, `date`, `createdAt`, `deletedAt?` |
