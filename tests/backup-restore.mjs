@@ -51,7 +51,7 @@ const harness = `
   const SK = {
     BLOCKS: 'blocks', CAPTURES: 'captures', RATINGS: 'ratings', LIFE_RATINGS: 'life_ratings',
     EOD: 'eod', PROJECTS: 'projects', SESSIONS: 'sessions', TAG_HISTORY: 'tag_history',
-    LEARNING: 'learning', DAILY_JOURNAL: 'daily', DEFAULT_BLOCKS_CONFIG: 'dbc', DEFAULT_BLOCKS_SKIPS: 'dbs',
+    LEARNING: 'learning', DAILY_JOURNAL: 'daily', DEFAULT_BLOCKS_CONFIG: 'dbc', DEFAULT_BLOCKS_SKIPS: 'dbs', DJ_COUNTERS_CONFIG: 'djc',
   };
   const saved = {};
   function saveLocal(k, v) { saved[k] = JSON.parse(JSON.stringify(v)); }
@@ -61,7 +61,7 @@ const harness = `
   let ratings = {}, lifeRatings = {}, eodNotes = {}, dfts = {}, dismissals = {};
   let weeklyReviews = {}, monthlyReviews = {};
   let projects = [], tagHistory = [];
-  let adherenceConfig = { rules: [] }, dayScoreConfig = { tiles: [] }, lifeCheckConfig = { metrics: [] };
+  let adherenceConfig = { rules: [] }, dayScoreConfig = { tiles: [] }, lifeCheckConfig = { metrics: [] }, djCountersConfig = { counters: [] };
   let defaultBlocksConfig = { templates: [] }, defaultBlocksSkips = {};
   let _backupStatus = null;
   function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
@@ -80,13 +80,13 @@ const harness = `
       learning = s.learning; ratings = s.ratings; lifeRatings = s.lifeRatings; eodNotes = s.eodNotes;
       dfts = s.dfts; dismissals = s.dismissals; weeklyReviews = s.weeklyReviews; monthlyReviews = s.monthlyReviews;
       projects = s.projects; tagHistory = s.tagHistory; adherenceConfig = s.adherenceConfig;
-      dayScoreConfig = s.dayScoreConfig; lifeCheckConfig = s.lifeCheckConfig;
+      dayScoreConfig = s.dayScoreConfig; lifeCheckConfig = s.lifeCheckConfig; djCountersConfig = s.djCountersConfig;
       defaultBlocksConfig = s.defaultBlocksConfig; defaultBlocksSkips = s.defaultBlocksSkips;
     },
     getState() {
       return { blocks, captures, dailyJournals, sessions, learning, ratings, lifeRatings, eodNotes, dfts,
                dismissals, weeklyReviews, monthlyReviews, projects, tagHistory, adherenceConfig,
-               dayScoreConfig, lifeCheckConfig, defaultBlocksConfig, defaultBlocksSkips };
+               dayScoreConfig, lifeCheckConfig, djCountersConfig, defaultBlocksConfig, defaultBlocksSkips };
     },
     setUser(u) { user = u; },
   };
@@ -102,7 +102,7 @@ const FULL = {
     { id: 'b2', date: '2026-09-01', start_time: '21:00', duration_min: 45, category: 'leaks', label: 'Scroll', tags: [] },
   ],
   captures: [{ id: 'c1', timestamp: '2026-09-01T10:00:00', type: 'note', body: 'a thought', tags: ['#insight'] }],
-  dailyJournals: [{ id: '2026-09-01', date: '2026-09-01', thoughts: 'ok day', reflection: '', tasks: [{ text: 'ship', completed: true }], tags: [] }],
+  dailyJournals: [{ id: '2026-09-01', date: '2026-09-01', thoughts: 'ok day', reflection: '', tasks: [{ text: 'ship', completed: true }], counters: { negative_scenario: -2 }, tags: [] }],
   sessions: {
     DayOS:      [{ id: 's1', projectName: 'DayOS', date: '2026-09-01', before: 'plan', during: '', after: '', durationMin: 60, done: ['x'], pending: [], learned: [], tags: [] }],
     TradeGenie: [{ id: 's2', projectName: 'TradeGenie', date: '2026-09-02', before: '', during: '', after: 'done', durationMin: 30, done: [], pending: ['y'], learned: [], tags: [] }],
@@ -120,6 +120,7 @@ const FULL = {
   adherenceConfig: { rules: [{ id: 'r1', label: 'Deep work 2h', type: 'auto', enabled: true }] },
   dayScoreConfig: { tiles: [{ id: 'deep-work', enabled: true }] },
   lifeCheckConfig: { metrics: [{ id: 'mindset', label: 'Mindset' }] },
+  djCountersConfig: { counters: [{ id: 'negative_scenario', label: 'Negative Scenario', enabled: true }] },
   defaultBlocksConfig: { templates: [{ id: 't1', enabled: true, start_time: '23:00', duration_min: 480, category: 'routine', label: 'Sleep' }] },
   defaultBlocksSkips: { '2026-09-01': { t1: 'deleted' } },
 };
@@ -127,7 +128,7 @@ const EMPTY = {
   blocks: [], captures: [], dailyJournals: [], sessions: {}, learning: [],
   ratings: {}, lifeRatings: {}, eodNotes: {}, dfts: {}, dismissals: {},
   weeklyReviews: {}, monthlyReviews: {}, projects: [], tagHistory: [],
-  adherenceConfig: { rules: [] }, dayScoreConfig: { tiles: [] }, lifeCheckConfig: { metrics: [] },
+  adherenceConfig: { rules: [] }, dayScoreConfig: { tiles: [] }, lifeCheckConfig: { metrics: [] }, djCountersConfig: { counters: [] },
   defaultBlocksConfig: { templates: [] }, defaultBlocksSkips: {},
 };
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -167,7 +168,7 @@ M.setState(clone(EMPTY));
     // `meta` is configuration, not entries: its seven fixed documents exist
     // whether or not they hold anything, so an empty device still exports
     // seven empty ones. Every other collection must be at zero.
-    if (c.coll === 'meta') { eq(wiped.meta, 7, 'meta still exports its 7 config documents when empty'); continue; }
+    if (c.coll === 'meta') { eq(wiped.meta, 8, 'meta still exports its 8 config documents when empty'); continue; }
     eq(wiped[c.coll], 0, `${c.coll}: empty after the wipe`);
   }
 }

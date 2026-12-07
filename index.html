@@ -2228,6 +2228,42 @@ mark.hl {
 /* Dim the unselected one when the other is active so the choice reads cleanly. */
 .dj-ec-buttons.has-choice .dj-ec-btn:not(.active) { opacity: 0.5; }
 
+/* Journal counters — one ± stepper row per enabled counter, directly under
+   the Entertainment Cap row. Neutral colours on purpose: whether "up" is
+   good depends on the counter (a "Negative Scenario" tally going up is not
+   a win), so the stepper doesn't pretend to know. */
+.dj-ctr-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0.6rem;
+}
+.dj-ctr-label { font-size: 0.85rem; font-weight: 500; color: var(--text); }
+.dj-ctr-stepper { display: flex; align-items: center; gap: 0.55rem; }
+.dj-ctr-btn {
+  width: 32px; height: 32px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border2, var(--border));
+  background: none;
+  color: var(--text2);
+  font-size: 1.05rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  line-height: 1;
+  touch-action: manipulation; /* rapid taps must not trigger double-tap zoom */
+}
+.dj-ctr-btn:active { background: var(--surface2, var(--border)); }
+.dj-ctr-val {
+  min-width: 2.2rem;
+  text-align: center;
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.dj-ctr-val.zero { color: var(--text3); }
+
 /* Read-only expanded preview for Daily Journal cards. Lives inside the
    .capture-item below the meta row. Tapping anywhere on it bubbles to the
    card's onclick which collapses the card (matching session/learning
@@ -4718,6 +4754,10 @@ select option { background: var(--surface2); }
             onclick="setDailyEntertainmentCap('no')" title="No — not capped" aria-label="No">✗</button>
         </div>
       </div>
+      <!-- Journal counters (± tallies) — rows built by renderDailyCounters()
+           from djCountersConfig; empty + hidden when no counter is enabled.
+           Configured in Settings → Journal counters. -->
+      <div id="f-daily-counters"></div>
       <div class="dj-section">
         <label class="dj-section-label">ATTACHMENTS</label>
         <div class="voice-list" id="f-daily-voice-list"></div>
@@ -5203,7 +5243,7 @@ const LEGACY_CTYPES = {
   journal: { id: 'journal', label: 'Journal', icon: '📓' },
 };
 const TZ = 'Asia/Kolkata'; // must be declared before any state init that calls todayStr()
-const SK = { BLOCKS: 'dayos_blocks_v1', CAPTURES: 'dayos_captures_v1', RATINGS: 'dayos_ratings_v1', LIFE_RATINGS: 'dayos_life_ratings_v1', EOD: 'dayos_eod_v1', PROJECTS: 'dayos_projects_v1', SESSIONS: 'dayos_sessions_v1', TAG_HISTORY: 'dayos_tag_history_v1', LEARNING: 'dayos_learning_v1', DAILY_JOURNAL: 'dayos_daily_journal_v1', EXPERIMENTS: 'dayos_experiments_v1', FEATURE_USAGE: 'dayos_feature_usage_v1', DEFAULT_BLOCKS_CONFIG: 'dayos_default_blocks_config_v1', DEFAULT_BLOCKS_SKIPS: 'dayos_default_blocks_skips_v1', TOMBSTONES_SESSIONS: 'dayos_tombstones_sessions_v1', TOMBSTONES_LEARNING: 'dayos_tombstones_learning_v1', TOMBSTONES_BLOCKS: 'dayos_tombstones_blocks_v1', TOMBSTONES_CAPTURES: 'dayos_tombstones_captures_v1', TOMBSTONES_PROJECTS: 'dayos_tombstones_projects_v1' };
+const SK = { BLOCKS: 'dayos_blocks_v1', CAPTURES: 'dayos_captures_v1', RATINGS: 'dayos_ratings_v1', LIFE_RATINGS: 'dayos_life_ratings_v1', EOD: 'dayos_eod_v1', PROJECTS: 'dayos_projects_v1', SESSIONS: 'dayos_sessions_v1', TAG_HISTORY: 'dayos_tag_history_v1', LEARNING: 'dayos_learning_v1', DAILY_JOURNAL: 'dayos_daily_journal_v1', EXPERIMENTS: 'dayos_experiments_v1', FEATURE_USAGE: 'dayos_feature_usage_v1', DEFAULT_BLOCKS_CONFIG: 'dayos_default_blocks_config_v1', DEFAULT_BLOCKS_SKIPS: 'dayos_default_blocks_skips_v1', DJ_COUNTERS_CONFIG: 'dayos_dj_counters_config_v1', TOMBSTONES_SESSIONS: 'dayos_tombstones_sessions_v1', TOMBSTONES_LEARNING: 'dayos_tombstones_learning_v1', TOMBSTONES_BLOCKS: 'dayos_tombstones_blocks_v1', TOMBSTONES_CAPTURES: 'dayos_tombstones_captures_v1', TOMBSTONES_PROJECTS: 'dayos_tombstones_projects_v1' };
 
 // Default projects seeded for first-time users (overridden once Firestore loads)
 const DEFAULT_PROJECTS = ['DayOS', 'PartySpark', 'UoT', 'Trading', 'Meal Co-Pilot'];
@@ -5496,6 +5536,22 @@ const DEFAULT_LIFECHECK_METRICS = [
   { id: 'pseudo_productivity', label: 'Pseudo-Productivity', enabled: true },
 ];
 let lifeCheckConfig = loadLocal('dayos_lifecheck_config_v1', { metrics: DEFAULT_LIFECHECK_METRICS.slice() });
+
+// ── Journal counters config ──────────────────────────────────
+// ± tallies on the Daily Journal (added 2026-12-07). Same shape + rules as
+// the Daily Check-in metrics: { id, label, enabled }; the id is the key the
+// value is stored under on the journal entry (`entry.counters[id]`), so a
+// rename keeps history and delete-then-re-add resurfaces it. Hiding every
+// counter is how the feature is switched off — the journal row disappears.
+// Synced to users/{uid}/meta/djCounters.
+const DEFAULT_DJ_COUNTERS = [
+  { id: 'superior_inferior', label: 'Superior/Inferior', enabled: true },
+  { id: 'negative_scenario', label: 'Negative Scenario', enabled: true },
+];
+let djCountersConfig = loadLocal(SK.DJ_COUNTERS_CONFIG, { counters: DEFAULT_DJ_COUNTERS.map(c => ({ ...c })) });
+function activeDjCounters() {
+  return ((djCountersConfig && djCountersConfig.counters) || []).filter(c => c && c.id && c.enabled !== false);
+}
 
 function metricSlug(s) {
   return (s || '').toString().trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
@@ -9891,6 +9947,29 @@ async function loadLifeCheckConfigFromCloud(uid) {
   }
 }
 
+// ── Journal counters config cloud sync ───────────────────────
+async function syncDjCountersConfig() {
+  if (!user) return;
+  try { await setDoc(doc(db, 'users', user.uid, 'meta', 'djCounters'), djCountersConfig); }
+  catch (err) { console.error('[DayOS] Journal counters config sync error:', err); }
+}
+async function loadDjCountersConfigFromCloud(uid) {
+  try {
+    const snap = await getDoc(doc(db, 'users', uid, 'meta', 'djCounters'));
+    if (snap.exists()) {
+      const remote = snap.data();
+      if (remote && Array.isArray(remote.counters)) {
+        djCountersConfig = { counters: remote.counters };
+        saveLocal(SK.DJ_COUNTERS_CONFIG, djCountersConfig);
+        return;
+      }
+    }
+    syncDjCountersConfig();
+  } catch (err) {
+    console.error('[DayOS] Journal counters config load error:', err);
+  }
+}
+
 // ── Adherence evaluation helper (B1) ────────────────────────
 // Map a rule's `category` label to the canonical block category id.
 function adherenceCategoryId(ruleCategory) {
@@ -12343,6 +12422,7 @@ function initDailyJournalEditor(date) {
   renderDailyAttachList();
   renderDailyTasks();
   renderDailyEntertainmentCap();
+  renderDailyCounters();
   setDailyAutoSavedLabel(dailyDraftEntry.lastEditedAt && existing ? 'Auto-saved' : '');
   if (dailyAutoSaveTimer) { clearTimeout(dailyAutoSaveTimer); dailyAutoSaveTimer = null; }
 }
@@ -12369,16 +12449,57 @@ window.setDailyEntertainmentCap = function(val) {
   saveDailyJournalSilent();
 };
 
+// ── BEGIN journal-counters ──
+// ── Journal counters (± steppers) ─────────────────────────────
+// Values live on the entry as `counters: { [counterId]: integer }`. A
+// counter back at 0 is deleted from the map rather than stored, so "never
+// touched" and "netted out to zero" read the same and an entry holding
+// only zeros still counts as empty.
+function renderDailyCounters() {
+  const wrap = document.getElementById('f-daily-counters');
+  if (!wrap) return;
+  const list = activeDjCounters();
+  if (!list.length || !dailyDraftEntry) { wrap.innerHTML = ''; wrap.style.display = 'none'; return; }
+  const vals = dailyDraftEntry.counters || {};
+  wrap.style.display = '';
+  wrap.innerHTML = list.map(c => {
+    const v = Number(vals[c.id]) || 0;
+    const label = esc(c.label || c.id);
+    return `
+      <div class="dj-ctr-row">
+        <span class="dj-ctr-label">${label}</span>
+        <div class="dj-ctr-stepper">
+          <button type="button" class="dj-ctr-btn" onclick="bumpDailyCounter('${c.id}',-1)" aria-label="${label} minus one">−</button>
+          <span class="dj-ctr-val${v === 0 ? ' zero' : ''}">${v}</span>
+          <button type="button" class="dj-ctr-btn" onclick="bumpDailyCounter('${c.id}',1)" aria-label="${label} plus one">+</button>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+window.bumpDailyCounter = function(id, delta) {
+  if (!dailyDraftEntry || !id) return;
+  const next = { ...(dailyDraftEntry.counters || {}) };
+  const v = (Number(next[id]) || 0) + delta;
+  if (v === 0) delete next[id]; else next[id] = v;
+  dailyDraftEntry.counters = next;
+  renderDailyCounters();
+  noteUse('dj-counter');
+  saveDailyJournalSilent();
+};
+
 function isDailyEntryEmpty(e) {
   return !e || (
     !(e.thoughts || '').trim() &&
     !(e.reflection || '').trim() &&
     (!Array.isArray(e.tasks) || e.tasks.length === 0) &&
     !e.entertainmentCap &&
+    !(e.counters && Object.values(e.counters).some(v => Number(v))) &&
     (!Array.isArray(e.voiceNotes) || e.voiceNotes.length === 0) &&
     liveAttachments(e.attachments).length === 0
   );
 }
+// ── END journal-counters ──
 
 function setDailyAutoSavedLabel(text) {
   const el = document.getElementById('cap-daily-saved');
@@ -12420,7 +12541,11 @@ window.saveDailyJournalSilent = function() {
   dailyDraftEntry._synced = false;
 
   // Skip persisting an empty draft — prevents stub docs from accumulating.
-  if (isDailyEntryEmpty(dailyDraftEntry)) {
+  // Only for a draft that was never saved: an entry that already exists and
+  // has just been emptied (text cleared, a counter stepped back to 0, the
+  // ent-cap tap undone) must still be written, or the cloud keeps the old
+  // value and the next sync brings it back.
+  if (isDailyEntryEmpty(dailyDraftEntry) && !dailyJournals.some(d => d.date === dailyDraftEntry.date)) {
     setDailyAutoSavedLabel('Empty');
     return;
   }
@@ -15532,6 +15657,7 @@ const SETTINGS_SECTIONS = [
   { id: 'tags',       icon: '🏷️', label: 'Tags',           sub: 'Used tags · rename · merge'             },
   { id: 'dayscore',   icon: '⭐', label: 'Day Score',       sub: 'Pick which tiles appear on Today'       },
   { id: 'lifecheck',  icon: '✨', label: 'Daily Check-in',  sub: 'Star-rated metrics · add, rename, hide' },
+  { id: 'counters',   icon: '🔢', label: 'Journal counters', sub: '± tallies on the Daily Journal · add, rename, hide' },
   { id: 'adherence',  icon: '✅', label: 'Adherence',      sub: 'Daily systems & rules'                  },
   { id: 'sleepEod',   icon: '🌙', label: 'Sleep & EOD',     sub: 'Auto-log sleep · end-of-day prompt'     },
   { id: 'appearance', icon: '🎨', label: 'Appearance',      sub: 'System · Light · Dark'                  },
@@ -15583,6 +15709,9 @@ const USAGE_GROUPS = [
   ] },
   { title: 'Quick Note', ids: () => [
     { id: 'note-tasks', label: 'Added a task list to a note' },
+  ] },
+  { title: 'Daily Journal', ids: () => [
+    { id: 'dj-counter', label: 'Tapped a counter ±' },
   ] },
   { title: 'Daily Focus Task', ids: () => [
     { id: 'dft-strip',   label: 'Tapped the DFT strip' },
@@ -15644,6 +15773,7 @@ window.openSettingsSection = function(id) {
     case 'tags':       return openSettingsTags();
     case 'dayscore':   return openSettingsDayScore();
     case 'lifecheck':  return openSettingsLifeCheck();
+    case 'counters':   return openSettingsCounters();
     case 'defaults':   return openSettingsDefaults();
     case 'trash':      return openSettingsTrash();
     case 'security':   return openSettingsSecurity();
@@ -15814,6 +15944,7 @@ const BACKUP_COLLECTIONS = [
       { id: 'adherence',         ...adherenceConfig },
       { id: 'dayscore',          ...dayScoreConfig },
       { id: 'lifecheck',         ...lifeCheckConfig },
+      { id: 'djCounters',        ...djCountersConfig },
       { id: 'defaultBlocks',     ...defaultBlocksConfig },
       { id: 'defaultBlockSkips', ...defaultBlocksSkips },
     ],
@@ -15824,6 +15955,7 @@ const BACKUP_COLLECTIONS = [
         if (id === 'adherence'         && v.rules)                  { adherenceConfig = v; saveLocal('dayos_adherence_config_v1', adherenceConfig); }
         if (id === 'dayscore'          && v.tiles)                  { dayScoreConfig = v; saveLocal('dayos_dayscore_config_v1', dayScoreConfig); }
         if (id === 'lifecheck'         && v.metrics)                { lifeCheckConfig = v; saveLocal('dayos_lifecheck_config_v1', lifeCheckConfig); }
+        if (id === 'djCounters'        && Array.isArray(v.counters)) { djCountersConfig = { counters: v.counters }; saveLocal(SK.DJ_COUNTERS_CONFIG, djCountersConfig); }
         if (id === 'defaultBlocks'     && v.templates)              { defaultBlocksConfig = v; saveLocal(SK.DEFAULT_BLOCKS_CONFIG, defaultBlocksConfig); }
         if (id === 'defaultBlockSkips')                             { defaultBlocksSkips = v; saveLocal(SK.DEFAULT_BLOCKS_SKIPS, defaultBlocksSkips); }
       }
@@ -18363,6 +18495,113 @@ window.confirmLifeMetricDelete = function() {
   if (activeTab === 'today') renderMain(true);
 };
 
+// ── Settings → Journal counters ──────────────────────────────
+// Same CRUD contract as Daily Check-in: ☑ shows/hides, a row opens one edit
+// panel (rename + delete). The id is the key values are stored under on
+// each journal entry, so renaming keeps history and deleting only removes
+// the row — values already logged stay on the entries.
+let _settingsCtrIdx = null; // index being edited, -1 = adding
+
+function _saveDjCountersConfig() {
+  saveLocal(SK.DJ_COUNTERS_CONFIG, djCountersConfig);
+  syncDjCountersConfig();
+  renderDailyCounters(); // live-update if the journal sheet is behind this one
+}
+
+function openSettingsCounters() {
+  _settingsCtrIdx = null;
+  const body = document.getElementById('settings-body');
+  const list = djCountersConfig.counters || [];
+  const rows = list.map((c, i) => {
+    const on = c.enabled !== false;
+    return `
+      <div class="settings-row" style="cursor:default">
+        <button class="hdr-icon-btn" onclick="toggleDjCounter(${i})" aria-label="${on ? 'Hide' : 'Show'}" title="${on ? 'Hide' : 'Show'}" style="padding:2px 6px;font-size:1.1rem">${on ? '☑' : '☐'}</button>
+        <div class="settings-row-text" onclick="openDjCounterEdit(${i})">
+          <div class="settings-row-label">${esc(c.label || c.id)}</div>
+          <div class="settings-row-sub">id: <code style="color:var(--text2)">${esc(c.id)}</code>${on ? '' : ' · hidden'}</div>
+        </div>
+        <button class="hdr-icon-btn" onclick="openDjCounterEdit(${i})" aria-label="Edit" title="Rename or delete" style="padding:2px 6px;font-size:1rem">⋯</button>
+      </div>`;
+  }).join('');
+  body.innerHTML = `
+    ${settingsSubhdrHtml('Journal counters')}
+    <p class="auth-desc">± counters at the bottom of the Daily Journal. Each starts at 0 every day; tap + or − to move it. Toggle the ☑ to show/hide — hide them all to switch the feature off. Tap a row to rename or delete.</p>
+    ${list.length ? `<div class="settings-list">${rows}</div>`
+      : `<div class="proj-empty" style="padding:1rem 0.5rem;text-align:center;color:var(--text3);font-size:0.85rem">No counters. Tap "+ Add counter" to start.</div>`}
+    <div class="btn-row" style="margin-top:0.85rem">
+      <button class="btn-primary" onclick="openDjCounterEdit(-1)">+ Add counter</button>
+    </div>
+  `;
+  openSheet('sheet-settings');
+}
+window.openSettingsCounters = openSettingsCounters;
+
+window.toggleDjCounter = function(idx) {
+  const c = (djCountersConfig.counters || [])[idx];
+  if (!c) return;
+  c.enabled = c.enabled === false;
+  _saveDjCountersConfig();
+  openSettingsCounters();
+};
+
+window.openDjCounterEdit = function(idx) {
+  const isAdd = idx === -1;
+  const c = isAdd ? null : (djCountersConfig.counters || [])[idx];
+  if (!isAdd && !c) return openSettingsCounters();
+  _settingsCtrIdx = idx;
+  const body = document.getElementById('settings-body');
+  body.innerHTML = `
+    <div class="settings-subhdr">
+      <button class="settings-back-btn" onclick="openSettingsCounters()" aria-label="Back">‹</button>
+      <span class="settings-subhdr-title">${esc(isAdd ? 'New counter' : (c.label || c.id))}</span>
+    </div>
+    <p class="auth-desc">${isAdd ? 'Label for the new counter (e.g. "Cravings resisted").' : 'New label. The id stays the same, so counts already logged stay attached.'}</p>
+    <input type="text" id="dj-ctr-input" class="mr-input" value="${isAdd ? '' : esc(c.label || '')}" placeholder="Counter label" autocomplete="off" />
+    <div class="btn-row" style="margin-top:0.6rem">
+      <button class="btn-primary" onclick="confirmDjCounterEdit()">Save</button>
+      <button class="btn-ghost" onclick="openSettingsCounters()">Cancel</button>
+    </div>
+    ${isAdd ? '' : `
+    <div class="btn-row" style="margin-top:1.2rem">
+      <button class="btn-ghost" style="color:var(--danger)" onclick="confirmDjCounterDelete()">Delete counter</button>
+    </div>
+    <p class="auth-desc" style="font-size:0.75rem">Deleting removes the row from the journal. Counts already logged stay on those entries and reappear if you add a counter with this id again.</p>`}
+  `;
+  setTimeout(() => { const inp = document.getElementById('dj-ctr-input'); if (inp) { inp.focus(); inp.select(); } }, 50);
+};
+
+window.confirmDjCounterEdit = function() {
+  const idx = _settingsCtrIdx;
+  const inp = document.getElementById('dj-ctr-input');
+  const label = (inp ? inp.value : '').trim();
+  if (!label) { toast('Label cannot be empty'); return; }
+  djCountersConfig.counters ||= [];
+  if (idx === -1) {
+    const id = metricSlug(label);
+    if (!id) { toast('Label must contain at least one letter or digit'); return; }
+    const existing = djCountersConfig.counters.find(c => c.id === id);
+    if (existing) { existing.enabled = true; existing.label = label; toast(`"${label}" already existed — surfaced it`, 3500); }
+    else          { djCountersConfig.counters.push({ id, label, enabled: true }); toast(`✓ Added ${label}`); }
+  } else {
+    const c = djCountersConfig.counters[idx];
+    if (!c) return openSettingsCounters();
+    c.label = label;
+    toast(`✓ Renamed to ${label}`);
+  }
+  _saveDjCountersConfig();
+  openSettingsCounters();
+};
+
+window.confirmDjCounterDelete = function() {
+  const c = (djCountersConfig.counters || [])[_settingsCtrIdx];
+  if (!c) return openSettingsCounters();
+  djCountersConfig.counters.splice(_settingsCtrIdx, 1);
+  _saveDjCountersConfig();
+  toast(`✓ Removed ${c.label || c.id}`);
+  openSettingsCounters();
+};
+
 window.closeSheets = function() {
   // If the Daily Journal / Session / Learning editors are currently open,
   // flush a final save before tearing down the modal so any unsaved
@@ -19367,6 +19606,7 @@ window.forcePullFromCloud = async function() {
       loadDftsFromCloud(user.uid),
       loadDayScoreConfigFromCloud(user.uid),
       loadLifeCheckConfigFromCloud(user.uid),
+      loadDjCountersConfigFromCloud(user.uid),
       loadDefaultBlocksConfigFromCloud(user.uid),
       loadDefaultBlocksSkipsFromCloud(user.uid),
     ]);
@@ -19524,6 +19764,7 @@ async function initialSync(uid) {
     loadDftsFromCloud(uid),
     loadDayScoreConfigFromCloud(uid),
     loadLifeCheckConfigFromCloud(uid),
+    loadDjCountersConfigFromCloud(uid),
     loadDefaultBlocksConfigFromCloud(uid),
     loadDefaultBlocksSkipsFromCloud(uid),
   ]);

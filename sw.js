@@ -1,4 +1,4 @@
-const CACHE = 'dayos-v152';
+const CACHE = 'dayos-v153';
 
 // Install: become active immediately, don't wait for old SW to finish
 self.addEventListener('install', () => self.skipWaiting());
