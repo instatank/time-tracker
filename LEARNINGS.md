@@ -230,3 +230,21 @@ Weekly synthesis promotes cards into `playbook/PLAYBOOK.md` — as instances of 
 - Where else: "people who finish onboarding retain better" (finishing onboarding requires still being around), "days with a journal entry are rated higher" (only if the rating isn't set inside the journal), any "X predicts Y" where X and Y are computed from the same rows.
 - Quiz question: "An app says 'On days you hit your step goal, you walked 3× more.' What's wrong with that sentence as an insight?"
 - Internalized: no
+
+---
+
+### 2026-12-07 — Put the control where the moment is, not where the eyes are (decision card)
+- The choice: the founder asked for ± counters (Superior/Inferior, Negative Scenario) and placed them on the Daily Journal, not on Today next to the star-rated Check-in they're modelled on. The live alternative was Today, where the analogous star ratings already sit and where they'd be seen most.
+- Why (his words): "This can be in the daily journal page. Otherwise we'll just crowd the today page too much. I'll later see if I want to integrate it into a drop-down list."
+- The principle: **undecided on purpose — placement is part of the experiment.** Asked at the 2026-12-07 wrap, the founder declined to pick a reason: "For now I don't know the right answers. This is an experiment… once used, the decision will be taken whether this was the right call." That is LIFECYCLE.md's fair-trial rule applied to *where* a feature lives, not just *whether* it lives. The candidate reasons on the table: (a) cost per visit — Today is opened many times a day, the journal once, at the moment of tallying; (b) Today is already crowded. Usage decides between "right page" and "wrong page", not argument.
+- Status: **experiment, judged by use.** Trial test (pre-registered here so it can't drift): after 30 days of `dj-counter` counts, if counters are tapped on most days that have a journal entry, the Journal placement held. If they're mostly blank while journals get written, the placement (or the counters) failed: move them, fold them into the "drop-down" the founder floated, or cut them.
+
+---
+
+### 2026-12-07 — A guard written for "create" silently blocked "update" (friction card — founder: not present)
+- What happened: `saveDailyJournalSilent` refuses to save an empty entry, to stop blank journal docs piling up when the sheet is opened and closed. But it applied the rule to *every* save, not just the first. So an entry that already existed and was then emptied — text cleared, the Entertainment Cap tap undone — was updated in memory but never written. The screen looked right; the cloud still held the old value, and the next sync quietly put it back. Found while building the counters, because + then − is the most ordinary way to empty an entry. Fixed: the empty-skip applies only to drafts that were never saved. Test proven to fail on the old code.
+- Concept: **a rule meant for "should this thing exist?" is the wrong rule for "should this change be kept?".** Stub prevention is about creation; once a record exists, emptying it is a real edit and must be saved like any other. A guard that doesn't know which of the two it's looking at will eventually eat an edit, and it eats it silently, because the local copy looks fine.
+- Where else: any "don't save if blank" check on forms that can also edit — settings fields, tag lists, a task list where the last task is deleted.
+- Quiz question: "A note app won't save blank notes, to avoid clutter. You open an old note, delete all its text, and close it. A day later the old text is back. What went wrong?"
+- Internalized: no
+
